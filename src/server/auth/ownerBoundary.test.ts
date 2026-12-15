@@ -1090,4 +1090,38 @@ describe("the media endpoint inherits the boundary", () => {
     expect(response.headers.get("Cache-Control")).toBe("no-store");
     expect(response.headers.get("X-Robots-Tag")).toBe("noindex, nofollow");
   });
+
+  test("refuses an anonymous library removal", async () => {
+    const response = await send("/admin/api/media/portrait/remove", {
+      method: "POST",
+    });
+
+    expect(response.status).toBe(401);
+    expect(await response.json()).toEqual({ error: "authentication_required" });
+  });
+
+  test("refuses a library removal with no CSRF token", async () => {
+    const { cookie } = establishSession();
+    const response = await send("/admin/api/media/portrait/remove", {
+      method: "POST",
+      cookie,
+      headers: { Origin: ORIGIN },
+    });
+
+    expect(response.status).toBe(403);
+    expect(await response.json()).toEqual({ error: "csrf_rejected" });
+  });
+
+  test("reaches library removal once authenticated, without media credentials", async () => {
+    const { cookie, csrfToken } = establishSession();
+    const response = await send("/admin/api/media/portrait/remove", {
+      method: "POST",
+      cookie,
+      headers: { Origin: ORIGIN, "X-CSRF-Token": csrfToken },
+    });
+
+    expect(response.status).toBe(404);
+    expect(await response.json()).toEqual({ error: "media_not_found" });
+    expect(response.headers.get("Cache-Control")).toBe("no-store");
+  });
 });

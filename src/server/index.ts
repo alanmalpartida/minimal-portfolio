@@ -18,7 +18,13 @@ import {
 } from "./database";
 import { initializePublishedSite } from "./published/lifecycle";
 import { validateAuthConfigAtStartup } from "./auth/config";
-import { validateMediaConfigAtStartup } from "./media/config";
+import {
+  resolveMediaConfig,
+  validateMediaConfigAtStartup,
+} from "./media/config";
+import { CloudinaryProvider } from "./media/cloudinary";
+import { retireUnreferencedMedia } from "./media/removal";
+import { MediaRepository } from "./database/mediaRepository";
 import { reconcileStartupImportBaselines } from "./content/import/startupBaselines";
 
 const router = new Router();
@@ -70,6 +76,25 @@ if (database.status === "ok") {
   await reconcileStartupImportBaselines(getDatabase());
   initializePublishedSite();
   initializeRecovery();
+  const mediaConfig = resolveMediaConfig();
+  if (mediaConfig.status === "configured") {
+    // Quarantined, unreferenced originals only. Nothing visitor-facing reads
+    // this result, and a provider outage must not stop the public site.
+    void retireUnreferencedMedia(
+      new MediaRepository(getDatabase()),
+      new CloudinaryProvider(mediaConfig.config)
+    )
+      .then((report) => {
+        if (report.deleted > 0 || report.failed > 0) {
+          console.log(
+            `[media] retirement deleted=${report.deleted} failed=${report.failed}`
+          );
+        }
+      })
+      .catch(() => {
+        console.error("[media] retirement_failed");
+      });
+  }
   const applied = appliedMigrationsThisBoot();
   if (applied.length > 0) {
     requestChangeCheckpoint(`migration-${applied.join("-")}`);

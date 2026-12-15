@@ -427,6 +427,68 @@ export const EDITOR_SCRIPT = `
   });
 
   form.addEventListener("click", async (event) => {
+    const removeButton = event.target.closest("[data-media-remove-button]");
+    if (removeButton) {
+      if (uploading) return;
+      const select = form.elements.namedItem(removeButton.dataset.mediaTarget);
+      const upload = removeButton.closest("[data-media-upload]");
+      const uploadStatus = upload.querySelector("[data-media-upload-status]");
+      const id = select?.value ?? "";
+      if (!id) {
+        uploadStatus.textContent = "Choose an image first.";
+        select?.focus();
+        return;
+      }
+
+      uploading = true;
+      removeButton.disabled = true;
+      uploadStatus.textContent = "Removing…";
+      setStatus("Removing image", "Removing image from the library");
+      try {
+        const response = await fetch(
+          "/admin/api/media/" + encodeURIComponent(id) + "/remove",
+          {
+            method: "POST",
+            credentials: "same-origin",
+            headers: { "X-CSRF-Token": csrf },
+          }
+        );
+        const result = await response.json();
+        if (result.error === "media_referenced") {
+          uploadStatus.textContent =
+            "That image is still used by a draft or the current publication.";
+          setStatus("Image still in use", uploadStatus.textContent);
+          return;
+        }
+        if (!response.ok) {
+          uploadStatus.textContent = "Could not remove that image.";
+          setStatus("Remove failed", uploadStatus.textContent);
+          return;
+        }
+
+        form.querySelectorAll("select").forEach((node) => {
+          Array.from(node.options).forEach((option) => {
+            if (option.value === id) option.remove();
+          });
+          if (node.value === id) node.value = "";
+        });
+        uploadStatus.textContent = "Removed from the library. Saving draft…";
+        setStatus(
+          "Image removed · saving",
+          "Image removed from the library; saving draft"
+        );
+        schedule();
+      } catch {
+        uploadStatus.textContent =
+          "Could not remove that image. Check the connection and try again.";
+        setStatus("Remove failed", uploadStatus.textContent);
+      } finally {
+        uploading = false;
+        removeButton.disabled = false;
+      }
+      return;
+    }
+
     const button = event.target.closest("[data-media-upload-button]");
     if (!button || uploading) return;
     const upload = button.closest("[data-media-upload]");

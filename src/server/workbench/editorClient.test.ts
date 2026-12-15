@@ -9,6 +9,9 @@ describe("Content editor browser script", () => {
   });
 
   test("sends authenticated optimistic autosaves", () => {
+    expect(EDITOR_SCRIPT).toContain('"/admin/api/media/"');
+    expect(EDITOR_SCRIPT).toContain('"/remove"');
+    expect(EDITOR_SCRIPT).toContain('"media_referenced"');
     expect(EDITOR_SCRIPT).toContain('method: "PUT"');
     expect(EDITOR_SCRIPT).toContain('"X-CSRF-Token": csrf');
     expect(EDITOR_SCRIPT).toContain("expectedDraftVersion");

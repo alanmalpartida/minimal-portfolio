@@ -110,10 +110,19 @@ describe("delivery URLs", () => {
     }
   });
 
-  test("refuses every status other than ready", () => {
+  test("keeps rendering a tombstoned asset while it is still at the provider", () => {
+    const rendered = renderMedia(
+      asset({ status: "tombstoned" }),
+      "portfolio_card",
+      CLOUD
+    );
+
+    expect(rendered?.url).toContain("/t_portfolio_card/");
+  });
+
+  test("refuses a status that is not still at the provider", () => {
     const statuses: MediaStatus[] = [
       "uploading",
-      "tombstoned",
       "delete_pending",
       "deleted",
       "failed",

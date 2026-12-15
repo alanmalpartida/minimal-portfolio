@@ -21,7 +21,11 @@ import {
   workbenchHandler,
   workbenchPreviewHandler,
 } from "../handlers/workbench";
-import { mediaListHandler, mediaUploadHandler } from "../handlers/media";
+import {
+  mediaListHandler,
+  mediaRemoveHandler,
+  mediaUploadHandler,
+} from "../handlers/media";
 import { contentDraftHandler } from "../handlers/contentDraft";
 import { collectionCreateHandler } from "../handlers/collectionLifecycle";
 import { projectOrderingHandler } from "../handlers/projectOrdering";
@@ -89,6 +93,9 @@ export function setupRoutes(router: Router): void {
     methods: ["POST"],
   });
   router.addRoute("/admin/api/media/list", mediaListHandler);
+  router.addRoute("/admin/api/media/:id/remove", mediaRemoveHandler, {
+    methods: ["POST"],
+  });
   router.addRoute("/admin/api/content/:id", contentDraftHandler, {
     methods: ["GET", "PUT", "DELETE"],
   });

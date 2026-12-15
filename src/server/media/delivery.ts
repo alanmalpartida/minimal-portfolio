@@ -111,10 +111,11 @@ export function renderMedia(
   cloudName: string,
   seoSuffix?: string
 ): RenderedImage | null {
-  // Only `ready` assets have been confirmed by the provider. An `uploading` row
-  // may describe an asset that never arrived, and a tombstoned or deleted one
-  // may no longer exist upstream; both would render as a broken image.
-  if (asset.status !== "ready") {
+  // `ready` has been confirmed by the provider. `tombstoned` is still there
+  // during quarantine, so a retained revision keeps its image. Anything else
+  // either never arrived or is being destroyed, and a URL for it would be a
+  // broken image.
+  if (asset.status !== "ready" && asset.status !== "tombstoned") {
     return null;
   }
 

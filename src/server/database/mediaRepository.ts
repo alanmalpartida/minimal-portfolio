@@ -17,6 +17,7 @@
 import { Repository } from "./repository";
 import { timestamp } from "../auth/tokens";
 import type { AllowedFormat } from "../media/config";
+import { textReferencesAsset, type ReferenceScope } from "../media/references";
 
 export type MediaStatus =
   | "uploading"
@@ -258,4 +259,177 @@ export class MediaRepository extends Repository {
 
     return rows.map(toAsset);
   }
+
+  /**
+   * Hides an unused asset from the library without deleting it.
+   *
+   * Current drafts and the current publication block the change: those are
+   * what an owner is looking at, and removing the image out from under them
+   * is a different operation from hiding one nothing current uses. Older
+   * revisions may still name it. They keep rendering, because this does not
+   * talk to the provider.
+   *
+   * The reference check and the status change are one transaction so a draft
+   * saved in between cannot be missed.
+   */
+  tombstoneUnused(id: string, now: Date = new Date()): TombstoneOutcome {
+    return this.transaction(() => {
+      const existing = this.findById(id);
+      if (!existing) return { status: "not_found" };
+      if (existing.status !== "ready") return { status: "not_removable" };
+      if (this.isReferenced(id, "placement")) return { status: "referenced" };
+
+      const row = this.database
+        .query(
+          `UPDATE media_assets
+              SET status = 'tombstoned',
+                  tombstoned_at = ?
+            WHERE id = ? AND status = 'ready'
+          RETURNING *`
+        )
+        .get(timestamp(now), id) as MediaRow | null;
+
+      return row
+        ? { status: "tombstoned", asset: toAsset(row) }
+        : { status: "not_removable" };
+    });
+  }
+
+  /**
+   * Assets whose quarantine has elapsed, plus any deletion already claimed.
+   *
+   * `delete_pending` is included at any age. It means a previous attempt
+   * decided the asset was unused and then stopped before the provider
+   * answered, and waiting another thirty days would only widen that window.
+   */
+  listQuarantined(cutoff: string): MediaAsset[] {
+    const rows = this.database
+      .query(
+        `SELECT * FROM media_assets
+          WHERE status = 'delete_pending'
+             OR (status = 'tombstoned'
+                 AND tombstoned_at IS NOT NULL
+                 AND tombstoned_at <= ?)
+             OR (status = 'failed' AND created_at <= ?)
+          ORDER BY created_at ASC, id ASC`
+      )
+      .all(cutoff, cutoff) as MediaRow[];
+
+    return rows.map(toAsset);
+  }
+
+  /**
+   * Claims an unreferenced asset for provider deletion.
+   *
+   * Retained drafts and every published revision count. A hit releases a
+   * previous claim instead of deleting, which is what makes a crash between
+   * the claim and the provider call recoverable.
+   */
+  claimForRetirement(id: string): RetirementClaim {
+    return this.transaction(() => {
+      const existing = this.findById(id);
+      if (
+        !existing ||
+        (existing.status !== "tombstoned" &&
+          existing.status !== "failed" &&
+          existing.status !== "delete_pending")
+      ) {
+        return { status: "skipped" };
+      }
+
+      if (this.isReferenced(id, "retained")) {
+        if (existing.status === "delete_pending") this.releaseRetirement(id);
+        return { status: "referenced" };
+      }
+
+      if (existing.status === "delete_pending") {
+        return { status: "claimed", asset: existing };
+      }
+
+      const row = this.database
+        .query(
+          `UPDATE media_assets
+              SET status = 'delete_pending'
+            WHERE id = ? AND status IN ('tombstoned', 'failed')
+          RETURNING *`
+        )
+        .get(id) as MediaRow | null;
+
+      return row
+        ? { status: "claimed", asset: toAsset(row) }
+        : { status: "skipped" };
+    });
+  }
+
+  /** Puts a claimed asset back where it was after the provider refused. */
+  releaseRetirement(id: string): void {
+    this.database
+      .query(
+        `UPDATE media_assets
+            SET status = CASE
+                  WHEN tombstoned_at IS NOT NULL THEN 'tombstoned'
+                  ELSE 'failed'
+                END
+          WHERE id = ? AND status = 'delete_pending'`
+      )
+      .run(id);
+  }
+
+  /**
+   * Records that the provider no longer has the asset.
+   *
+   * The row stays. Its public ID is unique for the life of the database, and
+   * deleting the row would let a later upload reuse an ID that might still be
+   * cached at the CDN or named by a snapshot this release does not see.
+   */
+  finishRetirement(id: string, now: Date = new Date()): void {
+    this.database
+      .query(
+        `UPDATE media_assets
+            SET status = 'deleted',
+                deleted_at = ?
+          WHERE id = ? AND status = 'delete_pending'`
+      )
+      .run(timestamp(now), id);
+  }
+
+  isReferenced(id: string, scope: ReferenceScope): boolean {
+    return this.storedTexts(scope).some((text) =>
+      textReferencesAsset(text, id)
+    );
+  }
+
+  private storedTexts(scope: ReferenceScope): string[] {
+    const drafts = this.database
+      .query(
+        scope === "placement"
+          ? `SELECT data AS text FROM content_items WHERE deleted_at IS NULL`
+          : `SELECT data AS text FROM content_items`
+      )
+      .all() as Array<{ text: string }>;
+
+    const revisions = this.database
+      .query(
+        scope === "placement"
+          ? `SELECT revision.snapshot AS text
+               FROM content_items item
+               JOIN published_revisions revision
+                 ON revision.id = item.current_published_revision_id`
+          : `SELECT snapshot AS text FROM published_revisions`
+      )
+      .all() as Array<{ text: string }>;
+
+    return [...drafts, ...revisions].map((row) => row.text);
+  }
 }
+
+export type TombstoneOutcome =
+  | { status: "tombstoned"; asset: MediaAsset }
+  | { status: "not_found" }
+  | { status: "not_removable" }
+  | { status: "referenced" };
+
+export type RetirementClaim =
+  | { status: "claimed"; asset: MediaAsset }
+  | { status: "referenced" }
+  | { status: "skipped" };
