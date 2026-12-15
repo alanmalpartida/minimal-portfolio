@@ -291,7 +291,7 @@ input, textarea, select {
   padding: 0.5rem 0.6rem;
 }
 textarea { min-height: 7rem; resize: vertical; }
-[aria-invalid="true"] { border-color: #b42318; }
+[aria-invalid="true"] { border-color: var(--danger); }
 .field-finding { margin: 0; color: var(--danger); font-size: 0.8rem; }
 .media-field {
   padding: 0.75rem;
@@ -443,7 +443,7 @@ dialog p { color: var(--muted); }
 .validation-summary {
   margin-top: 1rem;
   padding: 0.75rem;
-  border-left: 3px solid #b42318;
+  border-left: 3px solid var(--danger);
   background: var(--surface-sunken);
 }
 .validation-summary ul { margin: 0.35rem 0 0; padding-left: 1.2rem; }
