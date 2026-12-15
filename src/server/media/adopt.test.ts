@@ -351,11 +351,15 @@ describe("failure", () => {
       originalFilename: null,
       digest,
     });
-    // No repository method tombstones an asset yet — that arrives with the
-    // deletion slice. Reaching for SQL here beats inventing the method early.
-    database
-      .query("UPDATE media_assets SET status = 'tombstoned' WHERE id = ?")
-      .run(id);
+    repository.finalizeUpload(id, {
+      providerAssetId: "asset-tombstoned",
+      providerVersion: "1",
+      format: "png",
+      bytes: pngBytes().byteLength,
+      width: 1,
+      height: 1,
+    });
+    expect(repository.tombstoneUnused(id).status).toBe("tombstoned");
 
     const provider = new StubProvider();
     const outcome = await adoptImageBytes(pngBytes(), {

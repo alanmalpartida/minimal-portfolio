@@ -102,3 +102,39 @@ export async function mediaListHandler(): Promise<Response> {
     })),
   });
 }
+
+/**
+ * Hides an unused asset from the library.
+ *
+ * This does not talk to the provider. Deletion waits out quarantine elsewhere,
+ * so the route can answer from SQLite alone — a checkout with no Cloudinary
+ * credentials can still stop offering an image it no longer uses.
+ */
+export async function mediaRemoveHandler({
+  params,
+}: RouteContext): Promise<Response> {
+  if (!isDatabaseAvailable()) {
+    return json(503, { error: "media_storage_unavailable" });
+  }
+
+  const id = params.id?.trim() ?? "";
+  if (id === "") {
+    return json(400, { error: "invalid_request" });
+  }
+
+  const outcome = new MediaRepository(getDatabase()).tombstoneUnused(id);
+  switch (outcome.status) {
+    case "tombstoned":
+      return json(200, { status: "tombstoned", id: outcome.asset.id });
+    case "not_found":
+      return json(404, { error: "media_not_found" });
+    case "referenced":
+      return json(409, { error: "media_referenced" });
+    case "not_removable":
+      return json(409, { error: "media_not_removable" });
+    default: {
+      const unreachable: never = outcome;
+      return unreachable;
+    }
+  }
+}

@@ -216,13 +216,13 @@ describe("media", () => {
     const db = database();
     const { portraitId } = seedPublishedSite(db);
 
-    db.query("UPDATE media_assets SET status = 'tombstoned' WHERE id = ?").run(
+    db.query("UPDATE media_assets SET status = 'deleted' WHERE id = ?").run(
       portraitId
     );
 
     const snapshot = built(db);
 
-    // #34: Cloudinary trouble degrades the image, never the page.
+    // #34: an asset that is gone degrades the image, never the page.
     expect(snapshot.home.portrait).toBeNull();
     expect(snapshot.home.displayName).toBe("Ada Lovelace");
   });

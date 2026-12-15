@@ -65,6 +65,10 @@ describe("Content editor", () => {
     expect(html).toContain('aria-describedby="finding-displayName"');
     expect(html).toContain('id="finding-displayName"');
     expect(html).toContain('name="portrait.mediaAssetId"');
+    expect(html).toContain("Remove from library");
+    expect(html).toContain(
+      'data-media-remove-button data-media-target="portrait.mediaAssetId"'
+    );
     expect(html).toContain(
       '<option value="media:portrait" selected>portrait.jpg</option>'
     );

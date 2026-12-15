@@ -115,6 +115,8 @@ function mediaField(
       <input id="${id}-upload" type="file" accept="image/jpeg,image/png,image/webp" data-media-file>
     </label>
     <button type="button" class="quiet" data-media-upload-button data-media-target="${escapeHtml(name)}.mediaAssetId">Upload image</button>
+    <button type="button" class="quiet" data-media-remove-button data-media-target="${escapeHtml(name)}.mediaAssetId">Remove from library</button>
+    <span class="field-hint">Remove hides an unused image. An image still placed on a draft or the current publication stays.</span>
     <span class="media-upload-status" data-media-upload-status></span>
   </div>
   <label for="${id}-alt">
