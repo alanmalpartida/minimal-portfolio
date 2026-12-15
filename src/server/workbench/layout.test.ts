@@ -211,6 +211,17 @@ describe("the library", () => {
     );
   });
 
+  test("error accents follow the scheme-aware danger colour", () => {
+    const html = renderWorkbench(view());
+    const rules = html.replace("--danger: #b42318;", "");
+
+    expect(rules).not.toContain("#b42318");
+    expect(html).toContain(
+      '[aria-invalid="true"] { border-color: var(--danger); }'
+    );
+    expect(html).toContain("border-left: 3px solid var(--danger);");
+  });
+
   test("each list is named by its section heading", () => {
     const html = renderWorkbench(view());
 
